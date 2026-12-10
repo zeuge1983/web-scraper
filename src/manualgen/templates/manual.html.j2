@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ title }}</title>
+<style>{{ css|safe }}</style>
+</head>
+<body>
+{%- macro cite(ids) -%}
+{%- set srcs = cite_sources(ids) -%}
+{%- if srcs %}<sup class="cite">[{% for s in srcs %}<a href="#ref-{{ s }}">{{ s }}</a>{% if not loop.last %}, {% endif %}{% endfor %}]</sup>{% endif -%}
+{%- endmacro -%}
+
+{%- macro render_item(it) -%}
+{%- if it.unverified %}<div class="unverified"><span class="flag">Interpretation, not stated explicitly by the sources</span>{% endif -%}
+{%- if it.type == "paragraph" -%}
+<p>{{ it.text }}{{ cite(it.cites) }}</p>
+{%- elif it.type == "steps" -%}
+{% if it.text %}<p>{{ it.text }}</p>{% endif %}
+<ol class="steps">{% for s in it.items %}<li>{{ s }}{% if loop.last %}{{ cite(it.cites) }}{% endif %}</li>{% endfor %}</ol>
+{%- elif it.type == "list" -%}
+{% if it.text %}<p>{{ it.text }}</p>{% endif %}
+<ul class="bullets">{% for s in it.items %}<li>{{ s }}{% if loop.last %}{{ cite(it.cites) }}{% endif %}</li>{% endfor %}</ul>
+{%- elif it.type in ("table", "specs") -%}
+{% if it.text %}<div class="table-title">{{ it.text }}{{ cite(it.cites) }}</div>{% endif %}
+<table class="{{ 'specs' if it.type == 'specs' else '' }}">
+{% if it.header %}<thead><tr>{% for h in it.header %}<th>{{ h }}</th>{% endfor %}</tr></thead>{% endif %}
+<tbody>{% for row in it.rows %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table>
+{% if not it.text %}<p class="small">Source: {{ cite(it.cites) }}</p>{% endif %}
+{%- elif it.type == "image" -%}
+<figure><img src="{{ it.image }}" alt="{{ it.text }}"><figcaption>{{ it.text }} {{ cite(it.cites) }}</figcaption></figure>
+{%- elif it.type in ("note", "tip", "warning") -%}
+<div class="callout {{ it.type }}"><span class="lbl">{{ {"note": "Note", "tip": "Tip", "warning": "Caution"}[it.type] }}</span>{{ it.text }}{% if it.items %}<ul class="bullets">{% for s in it.items %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}{{ cite(it.cites) }}</div>
+{%- endif -%}
+{%- if it.unverified %}</div>{% endif -%}
+{%- endmacro -%}
+
+<section class="toc">
+  <h1>Contents</h1>
+  <ol>
+  {% for e in toc %}
+    <li class="l{{ e.level }}"><a class="t" href="#{{ e.id }}">{{ e.label }}</a><span class="dots"></span><span class="pg">{{ pages.get(e.id, "") }}</span></li>
+  {% endfor %}
+  </ol>
+</section>
+
+<div class="chapter-wrap">
+<h1 class="chapter" id="about">About this manual</h1>
+{% if manual.summary %}<p>{{ manual.summary }}</p>{% endif %}
+<p>This manual was compiled on {{ generated }} from {{ sources|length }} publicly available online source{{ 's' if sources|length != 1 }}
+for the {{ device.manufacturer }} {{ device.model }}. It is not an official {{ device.manufacturer }} publication and is intended as a
+replacement for a missing original manual.</p>
+<h3>How to read the source references</h3>
+<p>Every statement carries a reference such as <sup class="cite">[S01]</sup>, pointing to the <a href="#references">References</a>
+list at the end. Sources are labelled <span class="badge official">OFFICIAL</span> (manufacturer) or
+<span class="badge third">THIRD-PARTY</span>. Where they disagree, the manufacturer's information is used and the disagreement is listed in
+<a href="#conflicts">Conflicting information</a>.</p>
+<div class="unverified"><span class="flag">Interpretation, not stated explicitly by the sources</span>Content in a dashed box like this
+is a reasonable reading of the sources rather than a direct statement from them. Verify before relying on it.</div>
+<p>Topics that could not be documented from the available sources are listed in <a href="#missing">Missing information</a>;
+pages that could not be accessed are listed in <a href="#inaccessible">Inaccessible sources</a>.</p>
+<h3>Source overview</h3>
+<p>{{ official_count }} official source{{ 's' if official_count != 1 }} and {{ sources|length - official_count }} third-party
+source{{ 's' if (sources|length - official_count) != 1 }} were used.</p>
+</div>
+
+{% for ch in manual.chapters %}
+{% set ci = loop.index %}
+<div class="chapter-wrap">
+<h1 class="chapter" id="ch{{ ci }}"><span class="num">{{ ci }}</span>{{ ch.title }}</h1>
+{% if ch.intro %}<p>{{ ch.intro }}{{ cite(ch.intro_cites) }}</p>{% endif %}
+{% for sec in ch.sections %}
+<h2 id="ch{{ ci }}s{{ loop.index }}">{{ ci }}.{{ loop.index }} {{ sec.title }}</h2>
+{% for it in sec.items %}{{ render_item(it) }}{% endfor %}
+{% endfor %}
+</div>
+{% endfor %}
+
+<div class="chapter-wrap">
+<h1 class="chapter" id="conflicts"><span class="num">A</span>Conflicting information</h1>
+{% if manual.conflicts %}
+<p>The sources disagree on the following points. Each value is shown with the sources that state it.</p>
+<table><thead><tr><th>Subject</th><th>Values reported</th><th>Handling in this manual</th></tr></thead><tbody>
+{% for cf in manual.conflicts %}
+<tr><td>{{ cf.subject }}</td><td>{% for v in cf.values %}{{ v.value }} {{ cite(v.cites) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td><td>{{ cf.resolution or "Unresolved: check with the manufacturer." }}</td></tr>
+{% endfor %}
+</tbody></table>
+{% else %}<p>No conflicting information was found between the sources consulted.</p>{% endif %}
+
+<h1 class="chapter" id="missing" style="margin-top:12mm"><span class="num">B</span>Missing information</h1>
+{% if manual.gaps %}
+<p>The following requested topics could not be documented from the sources consulted. Nothing has been added from assumption.</p>
+<table><thead><tr><th>Topic</th><th>Details</th></tr></thead><tbody>
+{% for g in manual.gaps %}<tr><td>{{ g.topic }}</td><td class="missing">{{ g.detail }}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p>All requested topics are covered by at least one source.</p>{% endif %}
+</div>
+
+<div class="chapter-wrap">
+<h1 class="chapter" id="inaccessible"><span class="num">C</span>Inaccessible sources</h1>
+{% if failed %}
+<p>These pages were requested but could not be used. Access restrictions were respected and not bypassed.</p>
+<table class="refs"><thead><tr><th>URL</th><th>Reason</th></tr></thead><tbody>
+{% for f in failed %}<tr><td>{{ f.url }}</td><td>{{ f.reason }}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p>All requested pages were retrieved successfully.</p>{% endif %}
+
+{% if manual.glossary %}
+<h1 class="chapter" id="glossary" style="margin-top:12mm"><span class="num">D</span>Glossary</h1>
+<dl class="glossary">
+{% for g in manual.glossary %}<dt>{{ g.term }}</dt><dd>{{ g.definition }}{% if g.general_knowledge %} <span class="small">(general explanation, not from the sources)</span>{% else %}{{ cite(g.cites) }}{% endif %}</dd>{% endfor %}
+</dl>
+{% endif %}
+</div>
+
+<div class="chapter-wrap">
+<h1 class="chapter" id="references"><span class="num">{{ "E" if manual.glossary else "D" }}</span>References</h1>
+<table class="refs"><thead><tr><th>ID</th><th>Source</th><th>Type</th><th>Retrieved</th></tr></thead><tbody>
+{% for s in sources %}
+<tr id="ref-{{ s.id }}"><td>{{ s.id }}</td><td>{{ s.title }}<br><span class="small">{{ s.url }}</span></td>
+<td>{% if s.official %}<span class="badge official">OFFICIAL</span>{% else %}<span class="badge third">THIRD-PARTY</span>{% endif %}</td>
+<td class="small">{{ s.fetched_at[:10] }}</td></tr>
+{% endfor %}
+</tbody></table>
+</div>
+</body>
+</html>

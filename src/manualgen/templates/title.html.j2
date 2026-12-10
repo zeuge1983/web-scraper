@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>{{ title }}</title><style>{{ css|safe }} @page { margin: 20mm; }</style></head>
+<body>
+<div class="title-page">
+  <div>
+    <div class="maker">{{ device.manufacturer }}</div>
+    <h1>{{ device.name }}</h1>
+    <div class="model">Model: {{ device.model }}</div>
+    <div class="sub">{{ manual.subtitle or "User Manual" }}</div>
+  </div>
+  {% if cover_image %}<div style="text-align:center"><img src="{{ cover_image }}" style="max-width:120mm;max-height:90mm"></div>{% endif %}
+  <div class="meta">
+    Compiled {{ generated }} from {{ sources|length }} online source{{ 's' if sources|length != 1 }}
+    ({{ official_count }} official).<br>
+    Unofficial compilation. Not published or endorsed by {{ device.manufacturer }}.
+  </div>
+</div>
+</body>
+</html>

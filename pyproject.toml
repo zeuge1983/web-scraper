@@ -1,0 +1,33 @@
+[project]
+name = "manualgen"
+version = "0.1.0"
+description = "Compile hardware user manuals (PDF) from web sources"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+    "pillow>=13.0.0",
+    "playwright==1.56.0",
+    "protego>=0.7.0",
+    "pydantic>=2.14.4",
+    "pymupdf>=2.2",
+    "pyyaml>=6.0.4",
+    "rapidfuzz>=3.14.7",
+    "selectolax>=1.0.2",
+    "trafilatura>=2.4.0",
+    "typer>=0.29.3",
+]
+
+[project.scripts]
+manualgen = "manualgen.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.8.14,<0.9.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "respx>=0.23.1",
+]
