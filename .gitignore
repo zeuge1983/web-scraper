@@ -5,3 +5,7 @@ projects/*/cache/
 projects/*/build/
 output/
 .pytest_cache/
+# Device projects and generated manuals stay local (they contain third-party content)
+projects/*
+!projects/.gitkeep
+output/

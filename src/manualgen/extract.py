@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import re
 import statistics
 import xml.etree.ElementTree as ET
 
 import trafilatura
+from selectolax.lexbor import LexborHTMLParser as HTMLParser
 from PIL import Image
 from rapidfuzz import fuzz
 
@@ -109,6 +111,10 @@ class Extractor:
                     img = self.save_image(src, referer=url)
                     if img:
                         add(kind="image", image=img, caption=el.get("alt") or el.get("title") or "")
+        section = ""
+        for kw in recall_blocks(html, out):
+            section = kw.pop("section")
+            add(**kw)
         return title, out
 
     # --------------------------------------------------------------- pdf
@@ -216,13 +222,74 @@ class Extractor:
         write_digest(self.p, sources, blocks)
 
 
+RECALL_MIN_CHARS = 40
+ICON_NOTE_PREFIX = "[Icon images without alt text"
+_HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
+
+
+def _norm(t: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", t.lower())
+
+
+def recall_blocks(html: str, extracted: list[Block]) -> list[dict]:
+    """Second pass over the raw HTML for what trafilatura silently drops.
+
+    * text paragraphs/list items it discarded (e.g. link-dense sections), and
+    * runs of alt-less icon images directly before a text block (e.g. switch-position
+      graphics), recorded as a textual note naming the image files in order.
+    Each result is a Block kwargs dict with an extra ``section`` key.
+    """
+    have = _norm(" ".join(b.text for b in extracted if b.text))
+    tree = HTMLParser(html)
+    body = tree.body
+    if body is None:
+        return []
+    for bad in body.css("script, style, nav, header, footer, noscript"):
+        bad.decompose()
+    res: list[dict] = []
+    section = ""
+    for node in body.traverse():
+        tag = node.tag
+        if tag in _HEADINGS:
+            section = " ".join(node.text(separator=" ").split()) or section
+            continue
+        if tag not in ("p", "li"):
+            continue
+        text = " ".join(node.text(separator=" ").split())
+        if len(text) < RECALL_MIN_CHARS:
+            continue
+        icons = _icon_run_before(node)
+        if icons:
+            res.append({"kind": "paragraph", "section": section, "text":
+                        f"{ICON_NOTE_PREFIX}, in page order, shown before the entry beginning \"{text[:60]}\": "
+                        + ", ".join(icons) + "]"})
+        if _norm(text) and _norm(text) not in have:
+            res.append({"kind": "paragraph", "section": section, "text": f"[recovered] {text}"})
+    return res
+
+
+def _icon_run_before(node) -> list[str]:
+    prev = node.prev
+    while prev is not None and prev.tag == "-text" and not (prev.text() or "").strip():
+        prev = prev.prev
+    if prev is None or prev.tag == "-text":
+        return []
+    imgs = [prev] if prev.tag == "img" else prev.css("img")
+    if not imgs or (prev.tag != "img" and " ".join(prev.text().split())):
+        return []
+    if any((i.attributes.get("alt") or "").strip() for i in imgs):
+        return []
+    return [(i.attributes.get("src") or "?").rsplit("/", 1)[-1] for i in imgs]
+
+
 def _text(el) -> str:
     return " ".join("".join(el.itertext()).split())
 
 
 def mark_duplicates(blocks: list[Block], sources: dict[str, Source]) -> None:
     """Mark near-identical text blocks; the official / earlier copy is kept as canonical."""
-    textual = [b for b in blocks if b.kind in ("paragraph", "list", "table") and len(b.text) >= 40]
+    textual = [b for b in blocks if b.kind in ("paragraph", "list", "table") and len(b.text) >= 40
+               and not b.text.startswith(ICON_NOTE_PREFIX)]  # icon notes differ only in file names
     textual.sort(key=lambda b: (not sources[b.source_id].official, b.id))
     kept: list[Block] = []
     seen_images: dict[str, str] = {}
